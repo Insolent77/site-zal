@@ -273,7 +273,12 @@ function initApp() {
     ])
   );
 
+  const cases = client.cases;
   const state = {
+    caseIdx: 0,
+    sliderPct: 50,
+    peekDone: false,
+    userInteractedSlider: false,
 
     step: 1,
     faqOpen: -1,
@@ -339,7 +344,8 @@ function initApp() {
       <header class="dom-header">
         <div class="dom-container dom-header-inner">
           <a href="#top" class="dom-brand" data-scroll="top">
-            <span class="ares-logo" aria-hidden="true">A</span>
+            <img class="dom-brand-avatar classic-only" src="images/curl.jpg" alt=""/>
+            <span class="ares-logo modern-only" aria-hidden="true">A</span>
             <div class="dom-brand-meta">
               <span class="dom-brand-name">${esc(client.name)}</span>
               <span class="dom-brand-sub"><span class="dom-live-dot"></span>${esc(client.liveStatus || "Онлайн")}</span>
@@ -415,7 +421,8 @@ function initApp() {
               <h1 class="dom-hero-title">${esc(client.name)}</h1>
               <p class="dom-hero-role">${esc(client.role)}</p>
 
-              <div class="dom-hero-slogan">
+              <div class="dom-hero-slogan classic-only">ТВОЙ ПУТЬ. ТВОИ ПРАВИЛА. <span class="dom-accent-text">ТВОЙ РЕЗУЛЬТАТ.</span></div>
+              <div class="dom-hero-slogan modern-only">
                 ${heroLines
         .map((line, i) =>
           i === heroLines.length - 1
@@ -440,7 +447,7 @@ function initApp() {
                 <p class="dom-hero-bio">${esc(client.bio)}</p>
 
                 ${stats.length
-        ? `<div class="dom-hero-stats">
+        ? `<div class="dom-hero-stats classic-only">
                         ${stats
           .slice(0, 3)
           .map(
@@ -470,9 +477,280 @@ function initApp() {
     `;
   }
 
+  function renderCasesSection() {
+    if (!cases.length) return "";
+    const active = cases[state.caseIdx] || cases[0];
+    const metrics = Array.isArray(active.metrics)
+      ? active.metrics
+      : [
+        { label: "Итог", value: active.result },
+        { label: "Срок", value: active.period },
+        { label: "Вес", value: `${active.from}→${active.to}` }
+      ];
+    const pos = active.objectPosition || "center 20%";
+    const total = cases.length;
+    const isMultiRow = total > 12;
+    const arcCols = isMultiRow ? Math.min(9, Math.max(6, Math.ceil(total / 2))) : Math.max(1, total);
+
+    return `
+      <div class="dom-section classic-only">
+        <div class="dom-container">
+          <div class="dom-arc-header" data-reveal>
+            <span class="dom-eyebrow">01 · ТРЕНИРОВКА В ЗАЛЕ</span>
+            <h2 class="dom-h2">Примеры <span class="dom-accent-text">упражнений</span></h2>
+          </div>
+
+          <!-- Mobile: clean numeric pills 1 2 3 4 ... -->
+          <div class="dom-case-pills" role="tablist" aria-label="Выбор упражнения">
+            ${cases
+        .map((_, idx) => {
+          const isActive = idx === state.caseIdx;
+          return `<button type="button" role="tab" aria-selected="${isActive}" data-case-idx="${idx}" class="dom-case-pill ${isActive ? "is-active" : ""
+            }">${idx + 1}</button>`;
+        })
+        .join("")}
+          </div>
+
+          <!-- Desktop: Dominic curved fan-arc or clean multi-row grid -->
+          <div class="dom-arc-track ${isMultiRow ? "is-multi-row" : ""}" style="--arc-cols:${arcCols};" role="tablist" aria-label="Упражнения">
+            ${cases
+        .map((c, idx) => {
+          const isActive = idx === state.caseIdx;
+          const norm = total > 1 ? (idx / (total - 1)) * 2 - 1 : 0;
+          const angle = isMultiRow ? "0" : (norm * 10).toFixed(2);
+          const drop = isMultiRow ? "0" : (Math.pow(norm, 2) * 26).toFixed(1);
+          return `
+                  <button type="button" role="tab" aria-selected="${isActive}" data-case-idx="${idx}"
+                    class="dom-arc-card ${isActive ? "is-active" : ""}"
+                    style="--arc-r:${angle}deg;--arc-y:${drop}px;">
+                    <div class="dom-arc-img-wrap">
+                      <img src="${esc(c.afterImage || c.beforeImage)}" alt="${esc(c.name)}" loading="lazy" style="object-position:${esc(
+            c.objectPosition || "center 20%"
+          )};"/>
+                      <span class="dom-arc-idx">${idx + 1}</span>
+                    </div>
+                    <div class="dom-arc-cap">${esc(c.result)}</div>
+                  </button>
+                `;
+        })
+        .join("")}
+          </div>
+
+          <div class="dom-case-box dom-spot" data-reveal>
+            <div class="dom-case-dossier">
+              <div>
+                <div class="dom-dossier-top">
+                  <div>
+                    <div class="dom-mono-tag" id="dom-case-counter">УПРАЖНЕНИЕ ${String(state.caseIdx + 1).padStart(2, "0")} / ${String(
+          total
+        ).padStart(2, "0")}</div>
+                    <h3 class="dom-case-title" id="dom-case-title">${esc(active.name)}</h3>
+                  </div>
+                  <span class="dom-period-pill" id="dom-case-period" style="${active.period ? "" : "display:none;"}">${esc(active.period || "")}</span>
+                </div>
+
+                <div class="dom-case-metrics" id="dom-case-metrics">
+                  ${metrics
+        .slice(0, 3)
+        .map(
+          (m, i) => `
+                        <div class="dom-metric-tile">
+                          <div class="dom-metric-val ${i === 0 ? "is-accent" : ""}">${esc(m.value)}</div>
+                          <div class="dom-metric-lbl">${esc(m.label)}</div>
+                        </div>
+                      `
+        )
+        .join("")}
+                </div>
+
+                <blockquote class="dom-case-quote" id="dom-case-quote-wrap" style="${active.quote ? "" : "display:none;"}">
+                  <span class="dom-quote-mark">“</span>
+                  <p id="dom-case-quote">${esc(active.quote || "")}</p>
+                </blockquote>
+              </div>
+
+              <div class="dom-dossier-foot">
+                <span class="dom-muted-note">Подбери план под свою цель</span>
+                ${renderPillCta({
+          label: "Рассчитать план",
+          action: "scroll-diagnostic",
+          extraClass: "dom-btn-full-sm"
+        })}
+              </div>
+            </div>
+
+            <div class="dom-case-slider-col">
+              <div class="dom-ba-frame" id="dom-ba-frame">
+                <img id="dom-ba-after-img" src="${esc(active.afterImage)}" alt="${esc(active.name)}" class="dom-ba-img" style="object-position:${esc(
+          pos
+        )};" draggable="false"/>
+                <div class="dom-ba-before-wrap" id="dom-ba-before" style="clip-path:inset(0 ${100 - state.sliderPct}% 0 0);">
+                  <img id="dom-ba-before-img" src="${esc(active.beforeImage)}" alt="${esc(active.from)}" class="dom-ba-img" style="object-position:${esc(
+          pos
+        )};" draggable="false"/>
+                </div>
+                <span class="dom-ba-badge is-before" id="dom-ba-badge-before">${esc(active.from)}</span>
+                <span class="dom-ba-badge is-after" id="dom-ba-badge-after">${esc(active.to)}</span>
+                <div class="dom-ba-divider" id="dom-ba-divider" style="left:${state.sliderPct}%;">
+                  <div class="dom-ba-handle">${sliderHandleSvg()}</div>
+                </div>
+                <div class="dom-ba-hint">Потяни шторку влево / вправо</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function selectCaseInPlace(idx) {
+    state.caseIdx = idx;
+    state.sliderPct = 50;
+    const active = cases[state.caseIdx] || cases[0];
+    if (!active) return;
+
+    document.querySelectorAll("[data-case-idx]").forEach((btn) => {
+      const isAct = Number(btn.dataset.caseIdx) === state.caseIdx;
+      btn.classList.toggle("is-active", isAct);
+      btn.setAttribute("aria-selected", String(isAct));
+    });
+
+    const total = cases.length;
+    const counter = document.getElementById("dom-case-counter");
+    if (counter) {
+      counter.textContent = `УПРАЖНЕНИЕ ${String(state.caseIdx + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
+    }
+    const titleEl = document.getElementById("dom-case-title");
+    if (titleEl) titleEl.textContent = active.name || "";
+
+    const periodEl = document.getElementById("dom-case-period");
+    if (periodEl) {
+      periodEl.textContent = active.period || "";
+      periodEl.style.display = active.period ? "" : "none";
+    }
+
+    const metrics = Array.isArray(active.metrics)
+      ? active.metrics
+      : [
+        { label: "Итог", value: active.result },
+        { label: "Срок", value: active.period },
+        { label: "Вес", value: `${active.from}→${active.to}` }
+      ];
+    const metricsEl = document.getElementById("dom-case-metrics");
+    if (metricsEl) {
+      metricsEl.innerHTML = metrics
+        .slice(0, 3)
+        .map(
+          (m, i) => `
+            <div class="dom-metric-tile">
+              <div class="dom-metric-val ${i === 0 ? "is-accent" : ""}">${esc(m.value)}</div>
+              <div class="dom-metric-lbl">${esc(m.label)}</div>
+            </div>
+          `
+        )
+        .join("");
+    }
+
+    const quoteWrap = document.getElementById("dom-case-quote-wrap");
+    const quoteEl = document.getElementById("dom-case-quote");
+    if (quoteWrap && quoteEl) {
+      quoteEl.textContent = active.quote || "";
+      quoteWrap.style.display = active.quote ? "" : "none";
+    }
+
+    const pos = active.objectPosition || "center 20%";
+    const afterImg = document.getElementById("dom-ba-after-img");
+    const beforeImg = document.getElementById("dom-ba-before-img");
+    if (afterImg) {
+      afterImg.src = active.afterImage;
+      afterImg.alt = `${active.name}`;
+      afterImg.style.objectPosition = pos;
+    }
+    if (beforeImg) {
+      beforeImg.src = active.beforeImage;
+      beforeImg.alt = `${active.from}`;
+      beforeImg.style.objectPosition = pos;
+    }
+    const badgeBefore = document.getElementById("dom-ba-badge-before");
+    const badgeAfter = document.getElementById("dom-ba-badge-after");
+    if (badgeBefore) badgeBefore.textContent = `${active.from}`;
+    if (badgeAfter) badgeAfter.textContent = `${active.to}`;
+
+    const beforeWrap = document.getElementById("dom-ba-before");
+    const divider = document.getElementById("dom-ba-divider");
+    if (beforeWrap) beforeWrap.style.clipPath = "inset(0 50% 0 0)";
+    if (divider) divider.style.left = "50%";
+  }
+
+  function bindCaseEvents() {
+    document.querySelectorAll("[data-case-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.userInteractedSlider = true;
+        selectCaseInPlace(Number(btn.dataset.caseIdx) || 0);
+      });
+    });
+
+    const frame = document.getElementById("dom-ba-frame");
+    const beforeWrap = document.getElementById("dom-ba-before");
+    const divider = document.getElementById("dom-ba-divider");
+    if (frame && beforeWrap && divider) {
+      let dragging = false;
+      const setSliderPos = (pct) => {
+        state.sliderPct = pct;
+        beforeWrap.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+        divider.style.left = `${pct}%`;
+      };
+      const moveAt = (clientX) => {
+        const rect = frame.getBoundingClientRect();
+        if (!rect.width) return;
+        setSliderPos(Math.max(4, Math.min(96, ((clientX - rect.left) / rect.width) * 100)));
+      };
+
+      frame.addEventListener("pointerdown", (e) => {
+        state.userInteractedSlider = true;
+        dragging = true;
+        frame.setPointerCapture(e.pointerId);
+        moveAt(e.clientX);
+      });
+      frame.addEventListener("pointermove", (e) => {
+        if (dragging) moveAt(e.clientX);
+      });
+      frame.addEventListener("pointerup", () => {
+        dragging = false;
+      });
+      frame.addEventListener("pointercancel", () => {
+        dragging = false;
+      });
+
+      if (!state.peekDone && "IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const peekObs = new IntersectionObserver(
+          (entries) => {
+            if (!entries[0].isIntersecting || state.peekDone || state.userInteractedSlider) return;
+            state.peekDone = true;
+            peekObs.disconnect();
+            const start = performance.now();
+            const duration = 1250;
+            const animatePeek = (now) => {
+              if (state.userInteractedSlider) return;
+              const t = Math.min(1, (now - start) / duration);
+              const wave = Math.sin(t * Math.PI * 2) * (1 - t) * 14;
+              setSliderPos(50 - wave);
+              if (t < 1) requestAnimationFrame(animatePeek);
+              else setSliderPos(50);
+            };
+            requestAnimationFrame(animatePeek);
+          },
+          { threshold: 0.45 }
+        );
+        peekObs.observe(frame);
+      }
+    }
+  }
   function renderExercises() {
     return `
-      <section id="cases" class="dom-section">
+      <section id="cases">
+        ${renderCasesSection()}
+        <div class="dom-section modern-only">
         <div class="dom-container">
           <div class="dom-section-head-split">
             <div>
@@ -486,6 +764,7 @@ function initApp() {
                 <figcaption><small>${esc(group)}</small>${esc(title)}</figcaption>
               </figure>`).join("")}
           </div>
+        </div>
         </div>
       </section>`;
   }
@@ -527,7 +806,7 @@ function initApp() {
       }
 
           ${processSteps.length
-        ? `<div class="dom-steps-strip" data-reveal>
+        ? `<div class="dom-steps-strip classic-only" data-reveal>
                   ${processSteps
           .map(
             (s, idx) => `
@@ -1012,7 +1291,8 @@ function initApp() {
         <div class="dom-container dom-footer-grid">
           <div class="dom-footer-brand">
             <div class="dom-brand">
-            <span class="ares-logo" aria-hidden="true">A</span>
+            <img class="dom-brand-avatar classic-only" src="images/curl.jpg" alt=""/>
+            <span class="ares-logo modern-only" aria-hidden="true">A</span>
               <div class="dom-brand-meta">
                 <span class="dom-brand-name">${esc(client.name)}</span>
                 <span class="dom-brand-sub">Персональные тренировки</span>
@@ -1415,6 +1695,7 @@ function initApp() {
   }
 
   bindHeroCarousel();
+  bindCaseEvents();
   root.querySelector(".versions").addEventListener("click", event => {
     const btn = event.target.closest("[data-version]");
     if (!btn) return;
