@@ -1,7 +1,4 @@
-/**
- * TOLMACH92 — Conversion-First Dark Editorial Engine
- * Hydrates 100% from window.siteData (data.js) with zero external dependencies.
- */
+// Ares Aleksandrovich • Персональные тренировки
 
 const ACTIVITY_OPTIONS = [
   { value: 1.35, label: "Низкая", desc: "Офис, минимум шагов" },
@@ -22,15 +19,7 @@ const FREQUENCY_OPTIONS = [
   "4-5 раз/нед"
 ];
 
-const DISCIPLINES = [
-  "OLD SCHOOL СИСТЕМА",
-  "НАБОР МЫШЕЧНОЙ МАССЫ",
-  "СУШКА И РЕЛЬЕФ",
-  "РЕКОМПОЗИЦИЯ ТЕЛА",
-  "РАЗБОР АНАЛИЗОВ",
-  "ПОДГОТОВКА К СЦЕНЕ",
-  "ПОДДЕРЖКА 24/7"
-];
+const DISCIPLINES = ["Силовые тренировки","Техника упражнений","Мобильность","Выносливость","Питание","Восстановление","Работа с весом"];
 
 function esc(value) {
   return String(value ?? "")
@@ -121,37 +110,7 @@ function calculateNutrition(plan) {
   };
 }
 
-function buildTelegramUrl(client, plan, nutrition, tier) {
-  const username = (client.telegramUsername || "").replace(/^@/, "");
-  const goalObj = (client.goals || []).find((g) => g.id === plan.goal);
-  const goalLabel = goalObj ? goalObj.title : plan.goal;
-  const genderLabel = plan.gender === "female" ? "Женщина" : "Мужчина";
-  const formatObj = FORMAT_OPTIONS.find((f) => f.id === plan.format);
-  const formatLabel = formatObj ? formatObj.label : plan.format;
-  const actObj = ACTIVITY_OPTIONS.find((a) => a.value === Number(plan.activityLevel));
-  const actLabel = actObj ? actObj.label : `${plan.activityLevel}`;
-  const diff = nutrition.timeline.diffKg;
-  const diffStr = diff > 0 ? `+${diff} кг` : `${diff} кг`;
-  const m = nutrition.macros;
 
-  const lines = [
-    `Привет, ${client.firstName || client.name || ""}! Хочу разобрать мой план тренировок и питания.`,
-    "",
-    `🎯 Цель: ${goalLabel}`,
-    `👤 Параметры: ${genderLabel}, рост ${plan.height} см`,
-    `⚖️ Вес: ${plan.weight} кг → ${plan.targetWeight} кг (${diffStr})`,
-    `🏃 Активность: ${actLabel}`,
-    `🏋️ Формат: ${formatLabel} · ${plan.workoutsPerWeek}`,
-    `⚡ Главный барьер: ${plan.barrier}`,
-    `🔥 Расчёт КБЖУ: ${nutrition.targetCalories} ккал (Б ${m.proteins.grams}г / Ж ${m.fats.grams}г / У ${m.carbs.grams}г)`
-  ];
-
-  if (tier) {
-    lines.push(`💎 Интересен тариф: ${tier.name}${tier.price ? ` (${tier.price})` : ""}`);
-  }
-
-  return `https://t.me/${encodeURIComponent(username)}?text=${encodeURIComponent(lines.join("\n"))}`;
-}
 
 function renderMacroDonut(nutrition, palette) {
   const m = nutrition.macros;
@@ -280,23 +239,28 @@ function initApp() {
   const root = document.getElementById("root");
   if (!client || !root) return;
 
-  if (client.meta && client.meta.title) {
-    document.title = client.meta.title;
+  const themes = client.themes;
+  let version = 1;
+  try {
+    const saved = Number(localStorage.getItem("ares-theme"));
+    if (Number.isInteger(saved) && themes[saved - 1]) version = saved;
+  } catch { /* Storage is optional. */ }
+  let palette;
+  function applyTheme(n) {
+    version = n;
+    const theme = themes[n - 1];
+    palette = buildAccentPalette(theme.accent);
+    const html = document.documentElement;
+    html.dataset.theme = n;
+    for (const key of ["color", "rgb", "hi", "lo", "soft"]) {
+      html.style.setProperty("--accent-" + key, palette[key]);
+    }
+    html.style.setProperty("--dom-bg", theme.bg);
+    document.querySelectorAll("[data-version]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(Number(btn.dataset.version) === n));
+    });
   }
-
-  const palette = buildAccentPalette(client.accentColor);
-  const rootStyle = document.documentElement.style;
-  rootStyle.setProperty("--accent-color", palette.color);
-  rootStyle.setProperty("--accent-rgb", palette.rgb);
-  rootStyle.setProperty("--accent-hi", palette.hi);
-  rootStyle.setProperty("--accent-lo", palette.lo);
-  rootStyle.setProperty("--accent-soft", palette.soft);
-  rootStyle.setProperty("--accent-grad", `linear-gradient(135deg, ${palette.hi} 0%, ${palette.lo} 100%)`);
-  rootStyle.setProperty("--accent-card-grad", `linear-gradient(180deg, ${palette.hi} 0%, ${palette.lo} 100%)`);
-  rootStyle.setProperty("--accent-ink", client.accentInk || "#FFFFFF");
-  rootStyle.setProperty("--accent-glow", client.accentGlow || `rgba(${palette.rgb}, 0.34)`);
-  rootStyle.setProperty("--accent-dim", client.accentDim || `rgba(${palette.rgb}, 0.14)`);
-  rootStyle.setProperty("--dom-bg", client.bgBase || "#141414");
+  applyTheme(version);
 
   const defaultBarrier =
     (client.defaultPlan && client.defaultPlan.barrier) || "Нет системы и роста весов";
@@ -310,10 +274,7 @@ function initApp() {
   );
 
   const state = {
-    caseIdx: 0,
-    sliderPct: 50,
-    peekDone: false,
-    userInteractedSlider: false,
+
     step: 1,
     faqOpen: -1,
     selectedTierId:
@@ -335,7 +296,7 @@ function initApp() {
     }
   };
 
-  const cases = Array.isArray(client.cases) ? client.cases : [];
+
   const pillars = Array.isArray(client.pillars) ? client.pillars : [];
   const reviews = Array.isArray(client.reviews) ? client.reviews : [];
   const tiers = Array.isArray(client.tiers) ? client.tiers : [];
@@ -361,17 +322,15 @@ function initApp() {
     return calculateNutrition(state.plan);
   }
 
-  function getTgUrl() {
-    return buildTelegramUrl(client, state.plan, getNutrition(), getSelectedTier());
-  }
+
 
   function renderNav() {
     const links = [
-      ...(cases.length ? [{ id: "cases", label: "Результаты" }] : []),
+      { id: "cases", label: "Упражнения" },
       { id: "approach", label: "Система" },
       { id: "diagnostic", label: "Калькулятор" },
       ...(reviews.length ? [{ id: "reviews", label: "Отзывы" }] : []),
-      ...(tiers.length ? [{ id: "tiers", label: "Тарифы" }] : []),
+      ...(tiers.length ? [{ id: "tiers", label: "Форматы" }] : []),
       ...(faqList.length ? [{ id: "faq", label: "FAQ" }] : [])
     ];
 
@@ -380,7 +339,7 @@ function initApp() {
       <header class="dom-header">
         <div class="dom-container dom-header-inner">
           <a href="#top" class="dom-brand" data-scroll="top">
-            <img src="${esc(primaryHeroImg)}" alt="${esc(client.name)}" class="dom-brand-avatar"/>
+            <span class="ares-logo" aria-hidden="true">A</span>
             <div class="dom-brand-meta">
               <span class="dom-brand-name">${esc(client.name)}</span>
               <span class="dom-brand-sub"><span class="dom-live-dot"></span>${esc(client.liveStatus || "Онлайн")}</span>
@@ -394,9 +353,12 @@ function initApp() {
         )
         .join("")}
           </nav>
+          <div class="versions" role="group" aria-label="Версия оформления">
+            ${themes.map((theme,i) => `<button type="button" data-version="${i+1}" aria-label="Версия ${i+1} — ${theme.name}" title="${theme.name}" aria-pressed="${version===i+1}" style="--swatch:${theme.accent}">${i+1}</button>`).join("")}
+          </div>
           ${renderPillCta({
-          label: buttons.navTg || "Написать в ТГ",
-          href: getTgUrl(),
+          label: buttons.navTg || "Связаться",
+          href: client.contactUrl,
           id: "dom-nav-tg",
           extraClass: "dom-nav-cta"
         })}
@@ -421,7 +383,7 @@ function initApp() {
                 ${heroGallery
         .map(
           (item, idx) =>
-            `<img src="${esc(item.src)}" alt="${esc(client.name)}" class="dom-hero-slide ${idx === 0 ? "is-active" : ""}" style="object-position:${esc(item.position || pos)};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="eager"'} draggable="false"/>`
+            `<img src="${esc(item.src)}" alt="" class="dom-hero-slide ${idx === 0 ? "is-active" : ""}" style="object-position:${esc(item.position || pos)};" ${idx === 0 ? 'fetchpriority="high"' : 'loading="eager"'} draggable="false"/>`
         )
         .join("")}
                 <div class="dom-hero-portrait-fade"></div>
@@ -469,8 +431,8 @@ function initApp() {
           action: "scroll-diagnostic",
           extraClass: "dom-btn-full-sm"
         })}
-                <a href="${esc(getTgUrl())}" id="dom-hero-tg" target="_blank" rel="noopener noreferrer" class="dom-btn-ghost">
-                  <span>${esc(buttons.heroTg || "Написать в Telegram")}</span>
+                <a href="${esc(client.contactUrl)}" id="dom-hero-tg" target="_blank" rel="noopener noreferrer" class="dom-btn-ghost">
+                  <span>${esc(buttons.heroTg || "Написать на Авито")}</span>
                 </a>
               </div>
 
@@ -508,130 +470,24 @@ function initApp() {
     `;
   }
 
-  function renderCasesSection() {
-    if (!cases.length) return "";
-    const active = cases[state.caseIdx] || cases[0];
-    const metrics = Array.isArray(active.metrics)
-      ? active.metrics
-      : [
-        { label: "Итог", value: active.result },
-        { label: "Срок", value: active.period },
-        { label: "Вес", value: `${active.from}→${active.to}` }
-      ];
-    const pos = active.objectPosition || "center 20%";
-    const total = cases.length;
-    const isMultiRow = total > 12;
-    const arcCols = isMultiRow ? Math.min(9, Math.max(6, Math.ceil(total / 2))) : Math.max(1, total);
-
+  function renderExercises() {
     return `
       <section id="cases" class="dom-section">
         <div class="dom-container">
-          <div class="dom-arc-header" data-reveal>
-            <span class="dom-eyebrow">01 · ${total} ТРАНСФОРМАЦИЙ ДО / ПОСЛЕ</span>
-            <h2 class="dom-h2">Реальные <span class="dom-accent-text">результаты</span></h2>
-          </div>
-
-          <!-- Mobile: clean numeric pills 1 2 3 4 ... -->
-          <div class="dom-case-pills" role="tablist" aria-label="Выбор кейса">
-            ${cases
-        .map((_, idx) => {
-          const isActive = idx === state.caseIdx;
-          return `<button type="button" role="tab" aria-selected="${isActive}" data-case-idx="${idx}" class="dom-case-pill ${isActive ? "is-active" : ""
-            }">${idx + 1}</button>`;
-        })
-        .join("")}
-          </div>
-
-          <!-- Desktop: Dominic curved fan-arc or clean multi-row grid -->
-          <div class="dom-arc-track ${isMultiRow ? "is-multi-row" : ""}" style="--arc-cols:${arcCols};" role="tablist" aria-label="Кейсы трансформаций">
-            ${cases
-        .map((c, idx) => {
-          const isActive = idx === state.caseIdx;
-          const norm = total > 1 ? (idx / (total - 1)) * 2 - 1 : 0;
-          const angle = isMultiRow ? "0" : (norm * 10).toFixed(2);
-          const drop = isMultiRow ? "0" : (Math.pow(norm, 2) * 26).toFixed(1);
-          return `
-                  <button type="button" role="tab" aria-selected="${isActive}" data-case-idx="${idx}"
-                    class="dom-arc-card ${isActive ? "is-active" : ""}"
-                    style="--arc-r:${angle}deg;--arc-y:${drop}px;">
-                    <div class="dom-arc-img-wrap">
-                      <img src="${esc(c.afterImage || c.beforeImage)}" alt="${esc(c.name)}" loading="lazy" style="object-position:${esc(
-            c.objectPosition || "center 20%"
-          )};"/>
-                      <span class="dom-arc-idx">${idx + 1}</span>
-                    </div>
-                    <div class="dom-arc-cap">${esc(c.result)}</div>
-                  </button>
-                `;
-        })
-        .join("")}
-          </div>
-
-          <div class="dom-case-box dom-spot" data-reveal>
-            <div class="dom-case-dossier">
-              <div>
-                <div class="dom-dossier-top">
-                  <div>
-                    <div class="dom-mono-tag" id="dom-case-counter">КЕЙС ${String(state.caseIdx + 1).padStart(2, "0")} / ${String(
-          total
-        ).padStart(2, "0")}</div>
-                    <h3 class="dom-case-title" id="dom-case-title">${esc(active.name)}</h3>
-                  </div>
-                  <span class="dom-period-pill" id="dom-case-period" style="${active.period ? "" : "display:none;"}">${esc(active.period || "")}</span>
-                </div>
-
-                <div class="dom-case-metrics" id="dom-case-metrics">
-                  ${metrics
-        .slice(0, 3)
-        .map(
-          (m, i) => `
-                        <div class="dom-metric-tile">
-                          <div class="dom-metric-val ${i === 0 ? "is-accent" : ""}">${esc(m.value)}</div>
-                          <div class="dom-metric-lbl">${esc(m.label)}</div>
-                        </div>
-                      `
-        )
-        .join("")}
-                </div>
-
-                <blockquote class="dom-case-quote" id="dom-case-quote-wrap" style="${active.quote ? "" : "display:none;"}">
-                  <span class="dom-quote-mark">“</span>
-                  <p id="dom-case-quote">${esc(active.quote || "")}</p>
-                </blockquote>
-              </div>
-
-              <div class="dom-dossier-foot">
-                <span class="dom-muted-note">Похожая цель? Подставим в расчёт</span>
-                ${renderPillCta({
-          label: "Хочу такой же результат",
-          action: "apply-case-goal",
-          extraClass: "dom-btn-full-sm"
-        })}
-              </div>
+          <div class="dom-section-head-split">
+            <div>
+              <span class="dom-eyebrow">01 · В зале</span>
+              <h2 class="dom-h2">Примеры <span class="dom-accent-text">упражнений</span></h2>
             </div>
-
-            <div class="dom-case-slider-col">
-              <div class="dom-ba-frame" id="dom-ba-frame">
-                <img id="dom-ba-after-img" src="${esc(active.afterImage)}" alt="${esc(active.name)} — после" class="dom-ba-img" style="object-position:${esc(
-          pos
-        )};" draggable="false"/>
-                <div class="dom-ba-before-wrap" id="dom-ba-before" style="clip-path:inset(0 ${100 - state.sliderPct}% 0 0);">
-                  <img id="dom-ba-before-img" src="${esc(active.beforeImage)}" alt="${esc(active.name)} — до" class="dom-ba-img" style="object-position:${esc(
-          pos
-        )};" draggable="false"/>
-                </div>
-                <span class="dom-ba-badge is-before" id="dom-ba-badge-before">ДО · ${esc(active.from)}</span>
-                <span class="dom-ba-badge is-after" id="dom-ba-badge-after">ПОСЛЕ · ${esc(active.to)}</span>
-                <div class="dom-ba-divider" id="dom-ba-divider" style="left:${state.sliderPct}%;">
-                  <div class="dom-ba-handle">${sliderHandleSvg()}</div>
-                </div>
-                <div class="dom-ba-hint">Потяни шторку влево / вправо</div>
-              </div>
-            </div>
+          </div>
+          <div class="exercises">
+            ${client.exercises.map(([src,title,group]) => `
+              <figure><img src="images/${src}.jpg" alt="" loading="lazy">
+                <figcaption><small>${esc(group)}</small>${esc(title)}</figcaption>
+              </figure>`).join("")}
           </div>
         </div>
-      </section>
-    `;
+      </section>`;
   }
 
   function renderApproach() {
@@ -645,7 +501,7 @@ function initApp() {
               <span class="dom-eyebrow">02 · КАК ЭТО РАБОТАЕТ</span>
               <h2 class="dom-h2">Система и <span class="dom-accent-text">старт работы</span></h2>
             </div>
-            <p class="dom-subhead">Четыре принципа old-school подхода и понятный маршрут от заявки до результата.</p>
+            <p class="dom-subhead">От первой встречи до самостоятельной тренировки.</p>
           </div>
 
           ${pillars.length
@@ -701,7 +557,7 @@ function initApp() {
         ? `+${nutrition.deficitSurplus} ккал`
         : `${nutrition.deficitSurplus} ккал`;
     const m = nutrition.macros;
-    const tgUrl = getTgUrl();
+    const contactUrl = client.contactUrl;
 
     return `
       <div class="dom-hud-top">
@@ -750,8 +606,8 @@ function initApp() {
       </div>
 
       ${renderPillCta({
-          label: buttons.sendProtocol || "Отправить протокол Никите",
-          href: tgUrl,
+          label: buttons.sendProtocol || "Обсудить на Авито",
+          href: contactUrl,
           id: "dom-hud-tg",
           extraClass: "dom-btn-full"
         })}
@@ -900,8 +756,8 @@ function initApp() {
 
         <div class="dom-fix-box">
           <div>
-            <div class="dom-fix-title">${state.plan.ready ? "Анкетa готова ✓" : "Зафиксировать параметры"}</div>
-            <div class="dom-fix-sub">Цифры уже подставлены в сообщение для Telegram</div>
+            <div class="dom-fix-title">${state.plan.ready ? "Анкета готова ✓" : "Зафиксировать параметры"}</div>
+            <div class="dom-fix-sub">Для отправки на Авито сделай скриншот расчёта</div>
           </div>
           <button type="button" data-action="toggle-ready" class="dom-fix-btn ${state.plan.ready ? "is-ready" : ""}">
             ${esc(state.plan.ready ? buttons.readyToSend || "Готово к отправке" : buttons.fixProtocol || "Зафиксировать протокол")}
@@ -927,7 +783,7 @@ function initApp() {
               <span class="dom-eyebrow">03 · БЕСПЛАТНЫЙ РАСЧЁТ</span>
               <h2 class="dom-h2">Собери свой <span class="dom-accent-text">план КБЖУ</span></h2>
             </div>
-            <p class="dom-subhead">Ответь на 3 простых шага — калькулятор сразу покажет норму калорий, БЖУ и готовый бриф для Никиты.</p>
+            <p class="dom-subhead">Выбери цель, укажи параметры и уровень активности. Калькулятор покажет примерное количество калорий, белков, жиров и углеводов на день.</p>
           </div>
 
           <div class="dom-diag-grid" data-reveal>
@@ -1010,17 +866,17 @@ function initApp() {
               <span class="dom-eyebrow">04 · ФОРМАТЫ РАБОТЫ</span>
               <h2 class="dom-h2">Выбери свой <span class="dom-accent-text">формат</span></h2>
             </div>
-            <p class="dom-subhead">Нажми на карту тарифа — выбранный формат автоматически добавится в твою заявку.</p>
+            <p class="dom-subhead">Сравни форматы занятий. Стоимость и расписание можно уточнить в чате на Авито.</p>
           </div>
 
-          <div class="dom-tiers-swipe-hint">← ЛИСТАЙТЕ ТАРИФЫ →</div>
+          <div class="dom-tiers-swipe-hint">← ЛИСТАЙ ФОРМАТЫ →</div>
 
           <div class="dom-tiers-grid" id="dom-tiers-grid" data-reveal>
             ${tiers
         .map((tier, idx) => {
           const isSelected = tier.id === state.selectedTierId;
           const badgeText = tier.badge || "";
-          const tgUrl = buildTelegramUrl(client, state.plan, getNutrition(), tier);
+          const contactUrl = client.contactUrl;
 
           return `
                   <article class="dom-tier-card ${isSelected ? "is-featured" : ""}" data-tier-id="${esc(tier.id)}">
@@ -1054,7 +910,7 @@ function initApp() {
                 label: isSelected
                   ? buttons.floatingCta || "Начать работу"
                   : tier.ctaText || buttons.tariffCta || "Выбрать формат",
-                href: tgUrl,
+                href: contactUrl,
                 variant: isSelected ? "dark" : "primary",
                 extraClass: "dom-btn-full"
               })}
@@ -1106,8 +962,8 @@ function initApp() {
                 </h2>
                 <p class="dom-final-text">${esc(client.finalText)}</p>
                 ${renderPillCta({
-        label: buttons.discussTg || "Обсудить план в Telegram",
-        href: getTgUrl(),
+        label: buttons.discussTg || "Обсудить план на Авито",
+        href: client.contactUrl,
         id: "dom-final-tg",
         extraClass: "dom-btn-full-sm"
       })}
@@ -1156,32 +1012,21 @@ function initApp() {
         <div class="dom-container dom-footer-grid">
           <div class="dom-footer-brand">
             <div class="dom-brand">
-              <img src="${esc(client.heroImage)}" alt="${esc(client.name)}" class="dom-brand-avatar"/>
+            <span class="ares-logo" aria-hidden="true">A</span>
               <div class="dom-brand-meta">
                 <span class="dom-brand-name">${esc(client.name)}</span>
-                <span class="dom-brand-sub">TOLMACH92 · OLD SCHOOL COACHING</span>
+                <span class="dom-brand-sub">Персональные тренировки</span>
               </div>
             </div>
             <div class="dom-footer-copy">© ${year} ${esc(client.name)}</div>
           </div>
 
           <div class="dom-footer-links">
-            ${cases.length ? `<a href="#cases" data-scroll="cases">Результаты</a>` : ""}
+            <a href="#cases" data-scroll="cases">Упражнения</a>
             <a href="#approach" data-scroll="approach">Система</a>
             <a href="#diagnostic" data-scroll="diagnostic">Калькулятор</a>
-            <a href="#tiers" data-scroll="tiers">Тарифы</a>
-            ${client.telegramUsername
-        ? `<a href="${esc(getTgUrl())}" id="dom-footer-tg" target="_blank" rel="noopener noreferrer">@${esc(
-          client.telegramUsername
-        )}</a>`
-        : ""
-      }
-            ${client.instagram
-        ? `<a href="https://instagram.com/${encodeURIComponent(
-          client.instagram
-        )}" target="_blank" rel="noopener noreferrer">IG: @${esc(client.instagram)}</a>`
-        : ""
-      }
+            <a href="#tiers" data-scroll="tiers">Форматы</a>
+            <a href="${esc(client.contactUrl)}" target="_blank" rel="noopener noreferrer">Авито</a>
             <button type="button" class="dom-back-top" data-scroll="top">Наверх ↑</button>
           </div>
         </div>
@@ -1207,7 +1052,7 @@ function initApp() {
           </div>
           ${renderPillCta({
         label: "Записаться",
-        href: getTgUrl(),
+        href: client.contactUrl,
         id: "dom-dock-tg",
         extraClass: "dom-dock-cta"
       })}
@@ -1219,7 +1064,7 @@ function initApp() {
   function syncDynamicOutputs() {
     const nutrition = getNutrition();
     const tier = getSelectedTier();
-    const tgUrl = getTgUrl();
+    const contactUrl = client.contactUrl;
     const m = nutrition.macros;
 
     const hudEl = document.getElementById("dom-diag-hud");
@@ -1234,16 +1079,7 @@ function initApp() {
       dockSub.textContent = `Б ${m.proteins.grams}г / Ж ${m.fats.grams}г / У ${m.carbs.grams}г`;
     }
 
-    ["dom-nav-tg", "dom-hero-tg", "dom-final-tg", "dom-footer-tg", "dom-dock-tg"].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.setAttribute("href", tgUrl);
-    });
 
-    document.querySelectorAll("[data-tier-id]").forEach((card) => {
-      const t = tiers.find((item) => item.id === card.dataset.tierId);
-      const btn = card.querySelector(".dom-tier-foot a.dom-btn");
-      if (t && btn) btn.setAttribute("href", buildTelegramUrl(client, state.plan, nutrition, t));
-    });
   }
 
   function updateStepUi() {
@@ -1275,84 +1111,6 @@ function initApp() {
     bindStepEvents();
   }
 
-  function selectCaseInPlace(idx) {
-    state.caseIdx = idx;
-    state.sliderPct = 50;
-    const active = cases[state.caseIdx] || cases[0];
-    if (!active) return;
-
-    document.querySelectorAll("[data-case-idx]").forEach((btn) => {
-      const isAct = Number(btn.dataset.caseIdx) === state.caseIdx;
-      btn.classList.toggle("is-active", isAct);
-      btn.setAttribute("aria-selected", String(isAct));
-    });
-
-    const total = cases.length;
-    const counter = document.getElementById("dom-case-counter");
-    if (counter) {
-      counter.textContent = `КЕЙС ${String(state.caseIdx + 1).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
-    }
-    const titleEl = document.getElementById("dom-case-title");
-    if (titleEl) titleEl.textContent = active.name || "";
-
-    const periodEl = document.getElementById("dom-case-period");
-    if (periodEl) {
-      periodEl.textContent = active.period || "";
-      periodEl.style.display = active.period ? "" : "none";
-    }
-
-    const metrics = Array.isArray(active.metrics)
-      ? active.metrics
-      : [
-        { label: "Итог", value: active.result },
-        { label: "Срок", value: active.period },
-        { label: "Вес", value: `${active.from}→${active.to}` }
-      ];
-    const metricsEl = document.getElementById("dom-case-metrics");
-    if (metricsEl) {
-      metricsEl.innerHTML = metrics
-        .slice(0, 3)
-        .map(
-          (m, i) => `
-            <div class="dom-metric-tile">
-              <div class="dom-metric-val ${i === 0 ? "is-accent" : ""}">${esc(m.value)}</div>
-              <div class="dom-metric-lbl">${esc(m.label)}</div>
-            </div>
-          `
-        )
-        .join("");
-    }
-
-    const quoteWrap = document.getElementById("dom-case-quote-wrap");
-    const quoteEl = document.getElementById("dom-case-quote");
-    if (quoteWrap && quoteEl) {
-      quoteEl.textContent = active.quote || "";
-      quoteWrap.style.display = active.quote ? "" : "none";
-    }
-
-    const pos = active.objectPosition || "center 20%";
-    const afterImg = document.getElementById("dom-ba-after-img");
-    const beforeImg = document.getElementById("dom-ba-before-img");
-    if (afterImg) {
-      afterImg.src = active.afterImage;
-      afterImg.alt = `${active.name} — после`;
-      afterImg.style.objectPosition = pos;
-    }
-    if (beforeImg) {
-      beforeImg.src = active.beforeImage;
-      beforeImg.alt = `${active.name} — до`;
-      beforeImg.style.objectPosition = pos;
-    }
-    const badgeBefore = document.getElementById("dom-ba-badge-before");
-    const badgeAfter = document.getElementById("dom-ba-badge-after");
-    if (badgeBefore) badgeBefore.textContent = `ДО · ${active.from}`;
-    if (badgeAfter) badgeAfter.textContent = `ПОСЛЕ · ${active.to}`;
-
-    const beforeWrap = document.getElementById("dom-ba-before");
-    const divider = document.getElementById("dom-ba-divider");
-    if (beforeWrap) beforeWrap.style.clipPath = "inset(0 50% 0 0)";
-    if (divider) divider.style.left = "50%";
-  }
 
   function applyTierSelection(scrollToCard = false, smooth = true) {
     const nutrition = getNutrition();
@@ -1374,7 +1132,7 @@ function initApp() {
       if (btn) {
         btn.classList.toggle("dom-btn-dark", isSelected);
         btn.classList.toggle("dom-btn-primary", !isSelected);
-        btn.setAttribute("href", buildTelegramUrl(client, state.plan, nutrition, tier));
+
         const lbl = btn.querySelector(".dom-btn-label");
         if (lbl) {
           lbl.textContent = isSelected
@@ -1398,85 +1156,6 @@ function initApp() {
     }
   }
 
-  function bindCaseEvents() {
-    document.querySelectorAll("[data-case-idx]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.userInteractedSlider = true;
-        selectCaseInPlace(Number(btn.dataset.caseIdx) || 0);
-      });
-    });
-
-    const frame = document.getElementById("dom-ba-frame");
-    const beforeWrap = document.getElementById("dom-ba-before");
-    const divider = document.getElementById("dom-ba-divider");
-    if (frame && beforeWrap && divider) {
-      let dragging = false;
-      const setSliderPos = (pct) => {
-        state.sliderPct = pct;
-        beforeWrap.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
-        divider.style.left = `${pct}%`;
-      };
-      const moveAt = (clientX) => {
-        const rect = frame.getBoundingClientRect();
-        if (!rect.width) return;
-        setSliderPos(Math.max(4, Math.min(96, ((clientX - rect.left) / rect.width) * 100)));
-      };
-
-      frame.addEventListener("pointerdown", (e) => {
-        state.userInteractedSlider = true;
-        dragging = true;
-        frame.setPointerCapture(e.pointerId);
-        moveAt(e.clientX);
-      });
-      frame.addEventListener("pointermove", (e) => {
-        if (dragging) moveAt(e.clientX);
-      });
-      frame.addEventListener("pointerup", () => {
-        dragging = false;
-      });
-      frame.addEventListener("pointercancel", () => {
-        dragging = false;
-      });
-
-      if (!state.peekDone && "IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        const peekObs = new IntersectionObserver(
-          (entries) => {
-            if (!entries[0].isIntersecting || state.peekDone || state.userInteractedSlider) return;
-            state.peekDone = true;
-            peekObs.disconnect();
-            const start = performance.now();
-            const duration = 1250;
-            const animatePeek = (now) => {
-              if (state.userInteractedSlider) return;
-              const t = Math.min(1, (now - start) / duration);
-              const wave = Math.sin(t * Math.PI * 2) * (1 - t) * 14;
-              setSliderPos(50 - wave);
-              if (t < 1) requestAnimationFrame(animatePeek);
-              else setSliderPos(50);
-            };
-            requestAnimationFrame(animatePeek);
-          },
-          { threshold: 0.45 }
-        );
-        peekObs.observe(frame);
-      }
-    }
-
-    const applyGoalBtn = document.querySelector('[data-action="apply-case-goal"]');
-    if (applyGoalBtn) {
-      applyGoalBtn.addEventListener("click", () => {
-        const active = cases[state.caseIdx] || cases[0];
-        if (active && active.goalId) {
-          state.plan.goal = active.goalId;
-          state.step = 1;
-          updateStepUi();
-          syncDynamicOutputs();
-          applyTierSelection(false);
-        }
-        document.getElementById("diagnostic")?.scrollIntoView({ behavior: "smooth" });
-      });
-    }
-  }
 
   function bindStepEvents() {
     document.querySelectorAll("[data-goal]").forEach((btn) => {
@@ -1610,7 +1289,7 @@ function initApp() {
       ${renderNav()}
       <main>
         ${renderHero()}
-        ${renderCasesSection()}
+        ${renderExercises()}
         ${renderApproach()}
         ${renderDiagnostic()}
         ${renderReviews()}
@@ -1731,11 +1410,19 @@ function initApp() {
 
     portrait.addEventListener("mouseenter", stopAuto);
     portrait.addEventListener("mouseleave", () => startAuto(4500));
-    startAuto(4500);
+    goTo(version - 1);
+    startAuto(8000);
   }
 
   bindHeroCarousel();
-  bindCaseEvents();
+  root.querySelector(".versions").addEventListener("click", event => {
+    const btn = event.target.closest("[data-version]");
+    if (!btn) return;
+    applyTheme(Number(btn.dataset.version));
+    try { localStorage.setItem("ares-theme", String(version)); } catch {}
+    syncDynamicOutputs();
+    root.querySelector('[data-hero-dot="' + (version - 1) + '"]')?.click();
+  });
   bindStepEvents();
   bindTierEvents();
 
